@@ -239,6 +239,13 @@ tr.click:hover td{background:var(--s2)}
 .dot{width:10px;height:10px;border-radius:3px;display:inline-block;flex:none}
 .gst-b{color:var(--mu)}
 
+/* period slide */
+.month,.week,.year{touch-action:pan-y}
+@keyframes slr{from{transform:translateX(28px);opacity:.35}to{transform:none;opacity:1}}
+@keyframes sll{from{transform:translateX(-28px);opacity:.35}to{transform:none;opacity:1}}
+.sl-r{animation:slr .18s ease-out}.sl-l{animation:sll .18s ease-out}
+@media (prefers-reduced-motion:reduce){.sl-r,.sl-l{animation:none}}
+
 /* dialog */
 dialog{border:1px solid var(--bd2);border-radius:18px;background:var(--s1);color:var(--tx);padding:0;width:min(560px,calc(100vw - 24px));max-height:calc(100vh - 40px)}
 dialog::backdrop{background:rgba(3,4,7,.66);backdrop-filter:blur(3px)}
@@ -641,6 +648,7 @@ function render() {
   const keep = $('#wkb')?.scrollTop;
   $('#main').innerHTML = { cal: vCal, tx: vTx, sum: vSum, work: vWork, set: vSet }[U.view]();
   const wb = $('#wkb'); if (wb) wb.scrollTop = keep ?? 7 * HH;
+  if (U.slide) { $('.month,.week,.year')?.classList.add(U.slide); U.slide = ''; }
   syncUI(); gUI();
 }
 
@@ -1180,7 +1188,7 @@ const A = {
   syncoff: () => { if (confirm('Scollegare la sincronizzazione su questo dispositivo? I dati locali restano.')) { SY = {}; saveSY(); render(); } },
   go: d => go(d.v),
   mode: d => { U.mode = d.v; render(); },
-  prev: () => shiftMonth(-1), next: () => shiftMonth(1),
+  prev: () => slide(-1), next: () => slide(1),
   today: () => { const n = new Date(); U.y = n.getFullYear(); U.m = n.getMonth(); U.sel = today(); render(); },
   gomonth: d => { U.mode = 'month'; U.m = +d.m; render(); },
   yday: d => { U.sel = d.date; const p = parse(d.date); U.m = p.getMonth(); U.mode = 'month'; render(); },
@@ -1320,7 +1328,7 @@ const slotAt = (col, y) => Math.max(0, Math.min(1440 - 15, Math.floor((y - col.g
 document.addEventListener('pointerdown', e => {
   const c = e.target.closest('.wk-c'); if (!c || e.target.closest('.wk-e') || e.button) return;
   const s = slotAt(c, e.clientY);
-  wdrag = { c, d: c.dataset.date, a: s, b: s, mouse: e.pointerType === 'mouse' };
+  wdrag = { c, d: c.dataset.date, a: s, b: s, mouse: e.pointerType === 'mouse', x: e.clientX, y: e.clientY };
 });
 document.addEventListener('pointermove', e => {
   if (!wdrag?.mouse) return;
@@ -1331,12 +1339,32 @@ document.addEventListener('pointermove', e => {
   g.textContent = `${hm(new Date(0, 0, 0, 0, lo))}–${hm(new Date(0, 0, 0, 0, hi))}`;
 });
 document.addEventListener('pointercancel', () => { wdrag = null; });
-document.addEventListener('pointerup', () => {
-  if (!wdrag) return; const { d, a, b } = wdrag; wdrag = null;
+document.addEventListener('pointerup', e => {
+  if (!wdrag) return; const { d, a, b, mouse, x, y } = wdrag; wdrag = null;
+  if (!mouse && Math.hypot(e.clientX - x, e.clientY - y) > 10) return;
   let lo = Math.min(a, b), hi = Math.max(a, b) + 15;
   if (hi - lo <= 15) { lo = Math.floor(lo / 30) * 30; hi = Math.min(1440, lo + 60); } // a click = 1 hour
   U.sel = d;
   openEvent(null, null, { start: d, end: d, time: hm(new Date(0, 0, 0, 0, lo)), endTime: hm(new Date(0, 0, 0, 0, Math.min(1439, hi))) });
+});
+/* side navigation: touch swipe, horizontal wheel (tilt wheel / trackpad), mouse back/forward buttons */
+function slide(n) { U.slide = n > 0 ? 'sl-r' : 'sl-l'; shiftMonth(n); }
+const calArea = t => U.view === 'cal' && !$('#dlg').open && t?.closest?.('.month,.week,.year');
+let wheelAcc = 0, wheelLock = 0, sw = null;
+document.addEventListener('wheel', e => {
+  if (!calArea(e.target) || Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return;
+  e.preventDefault(); // also stops the browser's swipe-back on trackpads
+  if (Date.now() < wheelLock) return;
+  wheelAcc += e.deltaX;
+  if (Math.abs(wheelAcc) > 40) { slide(Math.sign(wheelAcc)); wheelAcc = 0; wheelLock = Date.now() + 350; } // holding the tilt keeps paging
+}, { passive: false });
+document.addEventListener('touchstart', e => { sw = calArea(e.target) && e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null; }, { passive: true });
+document.addEventListener('touchend', e => {
+  if (!sw) return; const t = e.changedTouches[0], dx = t.clientX - sw.x, dy = t.clientY - sw.y; sw = null;
+  if (Math.abs(dx) > 60 && Math.abs(dx) > 1.5 * Math.abs(dy)) slide(dx < 0 ? 1 : -1);
+});
+document.addEventListener('mouseup', e => {
+  if ((e.button === 3 || e.button === 4) && U.view === 'cal' && !$('#dlg').open) { e.preventDefault(); slide(e.button === 4 ? 1 : -1); }
 });
 document.addEventListener('dblclick', e => { const c = e.target.closest('.day'); if (c && !e.target.closest('.chip')) openEvent(null, null, { start: c.dataset.date, end: c.dataset.date }); });
 

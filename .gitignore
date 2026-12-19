@@ -1,0 +1,16 @@
+# sistema
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# editor e strumenti locali
+.claude/
+.vscode/
+.idea/
+*.swp
+
+# dati personali: mai nel repository pubblico
+import-notion.json
+agenda-backup-*.json
+*.corrupt.*
+.env
