@@ -130,6 +130,17 @@ label.f{display:flex;flex-direction:column;gap:5px;font-size:12px;color:var(--mu
 .txform .amt{font-size:16px;font-weight:650;font-variant-numeric:tabular-nums}
 .cols{display:grid;grid-template-columns:1.4fr 1fr;gap:16px;align-items:start;margin-top:16px}
 .txl{display:flex;flex-direction:column}
+.filters{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:14px}
+.filters .fq{flex:1 1 220px;width:auto}
+.filters select{width:auto;flex:0 1 auto}
+.filters select.act{border-color:var(--ac);color:var(--ac)}
+.sorth{display:flex;flex-wrap:wrap;gap:4px;margin:-4px 0 6px}
+.sorth button{border:0;background:none;color:var(--mu2);font-size:11px;font-weight:650;text-transform:uppercase;letter-spacing:.05em;padding:4px 8px;border-radius:6px}
+.sorth button:hover,th.srt:hover{color:var(--tx)}
+.sorth button.on,th.srt.on{color:var(--ac)}
+th.srt{cursor:pointer;user-select:none}
+.sm-i{font-style:normal;margin-left:4px;opacity:.55;font-size:10px}
+.on>.sm-i{opacity:1}
 .txd{font-size:12px;color:var(--mu2);font-weight:600;padding:12px 0 6px;text-transform:capitalize}
 .txr{display:grid;grid-template-columns:1fr auto auto;gap:12px;align-items:center;padding:9px 10px;border-radius:var(--r2);cursor:pointer}
 .txr:hover{background:var(--s2)}
@@ -646,8 +657,24 @@ const U = {
   view: 'cal', mode: 'month', y: now.getFullYear(), m: now.getMonth(), sel: today(),
   txMonth: today().slice(0, 7), txType: 'out', txScope: 'personale', txDate: today(), lastCat: {}, editTx: null,
   sumYear: now.getFullYear(), sumScope: 'all', open: {},
-  tripYear: now.getFullYear(), tripTag: '', workTab: 'fee', wprio: '!!'
+  tripYear: now.getFullYear(), tripTag: '', workTab: 'fee', wprio: '!!',
+  f: { tx: { q: '', type: '', scope: '', g: '', span: 'month' }, fee: { q: '', st: '', paid: '', nero: '' }, trip: { q: '', when: '' } },
+  sort: { tx: ['date', -1], fee: ['date', 1], trip: ['date', 1] }
 };
+/* list filters and column sorting (Movimenti, Compensi, Trasferte) */
+const norm = v => String(v ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+const match = (q, ...xs) => !q || norm(q).split(/\s+/).filter(Boolean).every(w => xs.some(x => norm(x).includes(w)));
+function sortRows(list, t, get) {
+  const [k, d] = U.sort[t], g = get[k] || get.date;
+  return [...list].sort((a, b) => { const x = g(a), y = g(b); return (typeof x === 'number' ? x - y : String(x).localeCompare(String(y), 'it')) * d || 0; });
+}
+// def: direction on first click (1 = A→Z / small→large)
+const sortAttrs = (t, k, def) => `data-act="sort" data-t="${t}" data-k="${k}" data-d="${def}" aria-sort="${U.sort[t][0] === k ? (U.sort[t][1] > 0 ? 'ascending' : 'descending') : 'none'}"`;
+const sortMark = (t, k) => `<i class="sm-i">${U.sort[t][0] === k ? (U.sort[t][1] > 0 ? '▲' : '▼') : '↕'}</i>`;
+const th = (t, k, label, def = -1, al = '') => `<th class="srt ${U.sort[t][0] === k ? 'on' : ''}" ${al ? `style="text-align:${al}"` : ''} ${sortAttrs(t, k, def)}>${label}${sortMark(t, k)}</th>`;
+const fsel = (t, k, label, opts) => `<select data-f="${t}.${k}" aria-label="${label}" class="${U.f[t][k] ? 'act' : ''}">${opts.map(([v, l]) => `<option value="${esc(v)}" ${U.f[t][k] === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
+const fsearch = (t, ph) => `<input type="search" class="fq" id="fq-${t}" data-f="${t}.q" value="${esc(U.f[t].q)}" placeholder="${ph}" autocomplete="off" aria-label="Cerca">`;
+const fclear = t => Object.entries(U.f[t]).some(([k, v]) => v && k !== 'span') ? `<button class="btn sm ghost" data-act="fclear" data-t="${t}">Azzera filtri</button>` : '';
 
 const ICONS = {
   cal: '<path d="M7 3v3M17 3v3M4 9h16M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Z"/>',
@@ -915,8 +942,11 @@ function catOptions(type, selected) {
     `<optgroup label="${esc(g)}">${c.map(x => { const v = `${g}|${x}`; return `<option value="${esc(v)}" ${v === selected ? 'selected' : ''}>${esc(x)}</option>`; }).join('')}</optgroup>`).join('');
 }
 function vTx() {
-  const [y, m] = U.txMonth.split('-').map(Number);
-  const list = S.tx.filter(t => t.date.startsWith(U.txMonth)).sort((a, b) => b.date.localeCompare(a.date));
+  const [y, m] = U.txMonth.split('-').map(Number), F = U.f.tx, yearly = F.span === 'year';
+  const inPeriod = S.tx.filter(t => t.date.startsWith(yearly ? String(y) : U.txMonth));
+  const list = sortRows(inPeriod.filter(t => (!F.type || t.type === F.type) && (!F.scope || t.scope === F.scope) && (!F.g || t.group === F.g) && match(F.q, t.title, t.cat, t.group, eur(t.amount))),
+    'tx', { date: t => t.date, title: t => t.title || t.cat, cat: t => t.group + ' ' + t.cat, amount: t => (t.type === 'in' ? 1 : -1) * t.amount });
+  const byDate = U.sort.tx[0] === 'date';
   const tin = list.filter(t => t.type === 'in').reduce((s, t) => s + t.amount, 0);
   const tout = list.filter(t => t.type === 'out').reduce((s, t) => s + t.amount, 0);
   const et = U.editTx && S.tx.find(t => t.id === U.editTx);
@@ -928,9 +958,9 @@ function vTx() {
   const max = Math.max(1, ...gl.map(x => x[1]));
   let lastD = '', rows = '';
   for (const t of list) {
-    if (t.date !== lastD) { rows += `<div class="txd">${fmt(t.date, { weekday: 'long', day: 'numeric', month: 'long' })}</div>`; lastD = t.date; }
+    if (byDate && t.date !== lastD) { rows += `<div class="txd">${fmt(t.date, { weekday: 'long', day: 'numeric', month: 'long' })}</div>`; lastD = t.date; }
     rows += `<div class="txr ${t.id === U.editTx ? 'ed' : ''}" data-act="edtx" data-id="${t.id}">
-      <div><div class="t">${esc(t.title || t.cat)}<span class="badge ${t.scope === 'lavoro' ? 'w' : ''}">${t.scope === 'lavoro' ? 'Lavoro' : 'Personale'}</span></div><div class="m">${esc(t.group)} · ${esc(t.cat)}</div></div>
+      <div><div class="t">${esc(t.title || t.cat)}<span class="badge ${t.scope === 'lavoro' ? 'w' : ''}">${t.scope === 'lavoro' ? 'Lavoro' : 'Personale'}</span></div><div class="m">${byDate ? '' : fmt(t.date, { day: 'numeric', month: 'short' }) + ' · '}${esc(t.group)} · ${esc(t.cat)}</div></div>
       <div class="a ${t.type === 'in' ? 'pos' : ''}">${t.type === 'in' ? '+' : '−'}${eur(t.amount)}</div>
       <button class="x" data-act="deltx" data-id="${t.id}" aria-label="Elimina">✕</button></div>`;
   }
@@ -948,16 +978,24 @@ function vTx() {
   </div>
   <div class="top" style="margin:22px 0 12px">
     <button class="btn ico" data-act="txprev" aria-label="Mese precedente">‹</button>
-    <h1 style="font-size:18px;margin:0 4px">${cap(MON[m - 1])} ${y}</h1>
+    <h1 style="font-size:18px;margin:0 4px">${yearly ? y : `${cap(MON[m - 1])} ${y}`}</h1>
     <button class="btn ico" data-act="txnext" aria-label="Mese successivo">›</button>
+    <div class="seg"><button class="${yearly ? '' : 'on'}" data-act="txspan" data-v="month">Mese</button><button class="${yearly ? 'on' : ''}" data-act="txspan" data-v="year">Anno</button></div>
   </div>
+  <div class="filters">${fsearch('tx', 'Cerca titolo, categoria, importo…')}
+    ${fsel('tx', 'type', 'Tipo', [['', 'Entrate e uscite'], ['in', 'Entrate'], ['out', 'Uscite']])}
+    ${fsel('tx', 'scope', 'Ambito', [['', 'Personale e lavoro'], ['personale', 'Personale'], ['lavoro', 'Lavoro']])}
+    ${fsel('tx', 'g', 'Categoria', [['', 'Tutte le categorie'], ...[...new Set([...cats(S.settings.catsOut), ...cats(S.settings.catsIn)].map(c => c.g).concat(inPeriod.map(t => t.group)))].map(g => [g, g])])}
+    ${fclear('tx')}</div>
   <div class="kpis">
     <div class="kpi"><span>Entrate</span><b class="pos">${eur(tin)}</b></div>
     <div class="kpi"><span>Uscite</span><b class="neg">${eur(tout)}</b></div>
     <div class="kpi"><span>Netto</span><b class="${tin - tout >= 0 ? 'pos' : 'neg'}">${eur(tin - tout)}</b></div>
   </div>
   <div class="cols">
-    <div class="card"><h3>Elenco</h3><div class="txl">${rows || '<div class="empty">Nessun movimento in questo mese.</div>'}</div></div>
+    <div class="card"><h3>Elenco <span class="muted" style="font-weight:500">· ${list.length}</span></h3>
+      <div class="sorth">${[['date', 'Data', -1], ['title', 'Titolo', 1], ['cat', 'Categoria', 1], ['amount', 'Importo', -1]].map(([k, l, d]) => `<button class="${U.sort.tx[0] === k ? 'on' : ''}" ${sortAttrs('tx', k, d)}>${l}${sortMark('tx', k)}</button>`).join('')}</div>
+      <div class="txl">${rows || `<div class="empty">${inPeriod.length ? 'Nessun movimento corrisponde ai filtri.' : `Nessun movimento in questo ${yearly ? 'anno' : 'mese'}.`}</div>`}</div></div>
     <div class="card"><h3>Per categoria</h3><div class="bars">${gl.length ? gl.map(([k, v]) => { const [ty, g] = k.split('|'); return `<div class="br ${ty}"><div class="l"><span>${esc(g)}${ty === 'in' ? ' <span class="muted">(entrata)</span>' : ''}</span><span class="num">${eur(v)}</span></div><div class="tr"><i style="width:${(v / max * 100).toFixed(1)}%"></i></div></div>`; }).join('') : '<div class="empty">—</div>'}</div></div>
   </div>`;
 }
@@ -1061,44 +1099,59 @@ function vWork() {
   const occAll = allOcc(`${Y}-01-01`, `${Y}-12-31`).filter(o => !U.tripTag || o.ev.tags?.includes(U.tripTag));
   if (tab === 'fee') {
     // shortcut: paid/status live on the event, so a recurring series shares them across all dates
-    const occ = occAll.filter(o => o.ev.work || num(o.ev.fee));
+    const F = U.f.fee, all = occAll.filter(o => o.ev.work || num(o.ev.fee));
+    const occ = sortRows(all.filter(({ ev: e }) => (!F.st || (e.status || 'todo') === F.st) && (!F.paid || !!e.paid === (F.paid === 'si')) && (!F.nero || !!e.nero === (F.nero === 'si')) &&
+      match(F.q, e.title, e.loc, e.method, e.notes, ...(e.tags || []))), 'fee', {
+      date: o => o.start, ev: o => o.ev.title, gross: o => num(o.ev.fee), net: o => netFee(num(o.ev.fee), o.ev.nero), nero: o => +!!o.ev.nero,
+      paid: o => +!!o.ev.paid, st: o => STATI.findIndex(x => x[0] === (o.ev.status || 'todo')), method: o => o.ev.method || '' });
     const s = f => occ.reduce((a, o) => a + f(o.ev), 0);
     const gross = s(e => num(e.fee)), net = s(e => netFee(num(e.fee), e.nero));
     const paid = s(e => e.paid ? netFee(num(e.fee), e.nero) : 0);
     const stl = v => STATI.find(x => x[0] === v)?.[1] || 'Da fare';
-    return head + `<div class="kpis">
+    return head + `<div class="filters">${fsearch('fee', 'Cerca evento, luogo, metodo, note…')}
+      ${fsel('fee', 'st', 'Stato', [['', 'Tutti gli stati'], ...STATI.map(([v, l]) => [v, l])])}
+      ${fsel('fee', 'paid', 'Pagato', [['', 'Pagati e non'], ['si', 'Pagati'], ['no', 'Da incassare']])}
+      ${fsel('fee', 'nero', 'Nero', [['', 'Con e senza P.IVA'], ['no', 'Fatturati'], ['si', 'In nero']])}
+      ${fclear('fee')}<span class="muted">${occ.length} di ${all.length}</span></div>
+    <div class="kpis">
       <div class="kpi"><span>Lordo totale</span><b>${eur(gross)}</b></div>
       <div class="kpi"><span>Netto totale</span><b>${eur(net)}</b></div>
       <div class="kpi"><span>Netto incassato</span><b class="pos">${eur(paid)}</b></div>
       <div class="kpi"><span>Netto da incassare</span><b>${eur(net - paid)}</b></div>
     </div>
     <div class="tw"><table>
-      <thead><tr><th>Evento</th><th>Data</th><th>Lordo</th><th>Netto</th><th style="text-align:center">Nero</th><th style="text-align:center">Pagato</th><th style="text-align:left">Stato</th><th style="text-align:left">Metodo</th></tr></thead>
+      <thead><tr>${th('fee', 'ev', 'Evento', 1)}${th('fee', 'date', 'Data', 1)}${th('fee', 'gross', 'Lordo')}${th('fee', 'net', 'Netto')}${th('fee', 'nero', 'Nero', -1, 'center')}${th('fee', 'paid', 'Pagato', 1, 'center')}${th('fee', 'st', 'Stato', 1, 'left')}${th('fee', 'method', 'Metodo', 1, 'left')}</tr></thead>
       <tbody>${occ.map(o => { const e = o.ev; return `<tr class="click" tabindex="0" data-act="edit" data-id="${e.id}" data-occ="${o.start}"><td>${esc(e.title)} ${tagsOf(e)}</td>
         <td>${fmt(o.start, { day: 'numeric', month: 'short' })}</td><td>${eur(num(e.fee))}</td><td><b>${eur(netFee(num(e.fee), e.nero))}</b></td>
         <td style="text-align:center">${e.nero ? '<span class="badge">nero</span>' : ''}</td>
         <td style="text-align:center"><button class="pay ${e.paid ? 'on' : ''}" data-act="paid" data-id="${e.id}" aria-label="Segna pagato">${e.paid ? '✓' : ''}</button></td>
         <td style="text-align:left"><span class="st st-${e.status || 'todo'}">${stl(e.status)}</span></td><td style="text-align:left" class="muted">${esc(e.method || '')}</td></tr>`; }).join('') ||
-        `<tr><td colspan="8" class="empty" style="text-align:left">Nessun compenso. Apri un impegno e attiva "Compenso (lavoro)".</td></tr>`}
+        `<tr><td colspan="8" class="empty" style="text-align:left">${all.length ? 'Nessun compenso corrisponde ai filtri.' : 'Nessun compenso. Apri un impegno e attiva "Compenso (lavoro)".'}</td></tr>`}
       ${occ.length ? `<tr class="tot"><td>Totale</td><td></td><td>${eur(gross)}</td><td>${eur(net)}</td><td></td><td></td><td></td><td></td></tr>` : ''}
       </tbody></table></div>`;
   }
   if (tab === 'trip') {
-    const occ = occAll.filter(o => hasRimb(o.ev));
+    const F = U.f.trip, all = occAll.filter(o => hasRimb(o.ev));
+    const occ = sortRows(all.filter(o => (!F.when || (F.when === 'past') === (o.start <= today())) && match(F.q, o.ev.title, o.ev.loc, o.ev.notes, ...(o.ev.tags || []))), 'trip', {
+      date: o => o.start, ev: o => o.ev.title, loc: o => o.ev.loc || '', km: o => num(o.ev.km), rk: o => kmCost(o.ev), tp: o => num(o.ev.telepass),
+      h: o => num(o.ev.hotel), x: o => num(o.ev.extra), tot: o => tripCost(o.ev) });
     const s = k => occ.reduce((a, o) => a + k(o.ev), 0);
     const t = { km: s(e => num(e.km)), tp: s(e => num(e.telepass)), h: s(e => num(e.hotel)), x: s(e => num(e.extra)), r: s(kmCost), all: s(tripCost) };
     const past = occ.filter(o => o.start <= today()).reduce((a, o) => a + tripCost(o.ev), 0);
-    return head + `<div class="kpis">
+    return head + `<div class="filters">${fsearch('trip', 'Cerca impegno, luogo, note…')}
+      ${fsel('trip', 'when', 'Periodo', [['', 'Passate e future'], ['past', 'Già fatte'], ['future', 'In programma']])}
+      ${fclear('trip')}<span class="muted">${occ.length} di ${all.length}</span></div>
+    <div class="kpis">
       <div class="kpi"><span>Trasferte</span><b>${occ.length}</b></div>
       <div class="kpi"><span>Km totali</span><b>${t.km.toLocaleString('it-IT')}</b></div>
       <div class="kpi"><span>Rimborso stimato totale</span><b>${eur(t.all)}</b></div>
       <div class="kpi"><span>Già maturato (a oggi)</span><b class="pos">${eur(past)}</b></div>
     </div>
     <div class="tw"><table>
-      <thead><tr><th>Impegno</th><th>Data</th><th style="text-align:left">Luogo</th><th>Km</th><th>Rimb. km</th><th>Telepass</th><th>Hotel</th><th>Altro</th><th>Totale</th></tr></thead>
+      <thead><tr>${th('trip', 'ev', 'Impegno', 1)}${th('trip', 'date', 'Data', 1)}${th('trip', 'loc', 'Luogo', 1, 'left')}${th('trip', 'km', 'Km')}${th('trip', 'rk', 'Rimb. km')}${th('trip', 'tp', 'Telepass')}${th('trip', 'h', 'Hotel')}${th('trip', 'x', 'Altro')}${th('trip', 'tot', 'Totale')}</tr></thead>
       <tbody>${occ.map(o => `<tr class="click" tabindex="0" data-act="edit" data-id="${o.ev.id}" data-occ="${o.start}"><td>${esc(o.ev.title)} ${tagsOf(o.ev)}</td>
         <td>${fmt(o.start, { day: 'numeric', month: 'short' })}</td><td style="text-align:left">${esc(o.ev.loc || '')}</td><td>${num(o.ev.km) || ''}</td><td>${eur(kmCost(o.ev))}</td><td>${eur(num(o.ev.telepass))}</td><td>${eur(num(o.ev.hotel))}</td><td>${eur(num(o.ev.extra))}</td><td><b>${eur(tripCost(o.ev))}</b></td></tr>`).join('') ||
-        `<tr><td colspan="9" class="empty" style="text-align:left">Nessuna trasferta. Apri un impegno e attiva "Rimborso trasferta".</td></tr>`}
+        `<tr><td colspan="9" class="empty" style="text-align:left">${all.length ? 'Nessuna trasferta corrisponde ai filtri.' : 'Nessuna trasferta. Apri un impegno e attiva "Rimborso trasferta".'}</td></tr>`}
       ${occ.length ? `<tr class="tot"><td>Totale</td><td></td><td></td><td>${t.km.toLocaleString('it-IT')}</td><td>${eur(t.r)}</td><td>${eur(t.tp)}</td><td>${eur(t.h)}</td><td>${eur(t.x)}</td><td>${eur(t.all)}</td></tr>` : ''}
       </tbody></table></div>`;
   }
@@ -1243,8 +1296,11 @@ const A = {
     f.cat.innerHTML = catOptions(d.v, U.lastCat[d.v]); if (!U.editTx) U.txType = d.v;
   },
   txscope: d => $('#txf').querySelectorAll('.seg:not(.inout) button').forEach(b => b.classList.toggle('on', b.dataset.v === d.v)),
-  txprev: () => { const [y, m] = U.txMonth.split('-').map(Number); U.txMonth = iso(new Date(y, m - 2, 1)).slice(0, 7); render(); },
-  txnext: () => { const [y, m] = U.txMonth.split('-').map(Number); U.txMonth = iso(new Date(y, m, 1)).slice(0, 7); render(); },
+  txprev: () => { const [y, m] = U.txMonth.split('-').map(Number), st = U.f.tx.span === 'year' ? 12 : 1; U.txMonth = iso(new Date(y, m - 1 - st, 1)).slice(0, 7); render(); },
+  txnext: () => { const [y, m] = U.txMonth.split('-').map(Number), st = U.f.tx.span === 'year' ? 12 : 1; U.txMonth = iso(new Date(y, m - 1 + st, 1)).slice(0, 7); render(); },
+  txspan: d => { U.f.tx.span = d.v; render(); },
+  sort: d => { const [k, dir] = U.sort[d.t]; U.sort[d.t] = [d.k, k === d.k ? -dir : +d.d]; render(); },
+  fclear: d => { for (const k in U.f[d.t]) if (k !== 'span') U.f[d.t][k] = ''; render(); },
   edtx: d => { U.editTx = d.id; render(); $('#txf').amount.focus(); scrollTo(0, 0); },
   canceltx: () => { U.editTx = null; render(); },
   deltx: (d, e) => {
@@ -1286,6 +1342,12 @@ document.addEventListener('submit', e => {
     S.wish.push({ id: uid(), name: f.name.value.trim(), price: f.price.value.trim() ? num(f.price.value) : '', prio: U.wprio, tags: f.tags.value.trim(), bought: false });
     save(); render(); $('#wishf').name.focus();
   }
+});
+document.addEventListener('input', e => {
+  const f = e.target.dataset?.f; if (!f) return;
+  const [t, k] = f.split('.'), caret = e.target.selectionStart;
+  U.f[t][k] = e.target.value; render();
+  if (k === 'q') { const el = $('#fq-' + t); el.focus(); el.setSelectionRange(caret, caret); } // keep typing after re-render
 });
 document.addEventListener('change', e => {
   const t = e.target;
