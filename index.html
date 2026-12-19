@@ -30,7 +30,8 @@ button{cursor:pointer}
 .app{display:grid;grid-template-columns:232px 1fr;min-height:100vh}
 .side{position:sticky;top:0;height:100vh;padding:22px 14px;border-right:1px solid var(--bd);display:flex;flex-direction:column;gap:4px;background:var(--s1)}
 .brand{display:flex;align-items:center;gap:10px;padding:0 10px 18px;font-weight:650;letter-spacing:-.01em}
-.brand i{width:28px;height:28px;border-radius:8px;background:var(--ac);display:grid;place-items:center;color:var(--ac-tx);font-style:normal;font-size:13px;font-weight:800}
+.brand i{width:30px;height:30px;border-radius:8px;background:#111316;border:1px solid var(--bd);display:grid;place-items:center;color:#fff;font-style:normal}
+.brand i svg{width:20px;height:20px}
 .nav{display:flex;align-items:center;gap:11px;width:100%;padding:9px 10px;border:0;border-radius:var(--r2);background:none;color:var(--mu);text-align:left;font-weight:500}
 .nav svg{width:18px;height:18px;flex:none}
 .nav:hover{background:var(--s2);color:var(--tx)}
@@ -166,6 +167,12 @@ td.z{color:var(--mu2)}
 tr.tot td{font-weight:700}
 .chart{width:100%;height:auto;display:block}
 .chart text{fill:var(--mu2);font-size:10px}
+.chartcard{position:relative}
+.chart .bar rect:not(.hit){transition:filter .15s,opacity .15s}
+.chart:has(.bar.hl) .bar:not(.hl) rect:not(.hit){opacity:.45}
+.chart .bar.hl rect:not(.hit){filter:drop-shadow(0 0 6px var(--gc)) drop-shadow(0 0 12px var(--gc))}
+.ctip{position:absolute;pointer-events:none;transform:translate(-50%,calc(-100% - 10px));background:var(--s3);border:1px solid var(--bd);border-radius:10px;padding:7px 10px;font-size:12px;line-height:1.45;white-space:nowrap;box-shadow:0 6px 20px #0008;z-index:5}
+.ctip b{font-size:14px;display:block}.ctip small{color:var(--mu)}
 .legend{display:flex;gap:14px;font-size:12px;color:var(--mu)}
 .legend i{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:5px;vertical-align:-1px}
 
@@ -322,7 +329,7 @@ legend{font-size:12px;color:var(--mu);font-weight:600;padding:0 6px}
 <body>
 <div class="app">
   <aside class="side">
-    <div class="brand"><i>RF</i>Agenda &amp; Finanze</div>
+    <div class="brand"><i><svg viewBox="-40 -40 931 931" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M0 0 341 0 382 41 382 256 343 306 382 356 382 511 421 546 0 851 40 759 40 41Z M212 53 251 104 250 202 212 253 171 202 171 104Z M212 306 251 356 251 611 212 701 171 666 171 356Z M428 0 850 0 811 41 811 761 850 851 641 699 680 669 680 356 510 356 470 306 510 256 680 256 677 94 470 94 428 133Z"/></svg></i>Agenda &amp; Finanze</div>
     <div id="nav1"></div>
     <div class="grow"></div>
     <div class="hint gst" style="margin-bottom:4px"></div>
@@ -1011,8 +1018,11 @@ function vSum() {
   const mx = Math.max(1, ...D.ti, ...D.to), H = 150, W = 720, bw = 18;
   const bars = MON3.map((l, i) => {
     const x = 40 + i * 57, hi = D.ti[i] / mx * H, ho = D.to[i] / mx * H;
-    return `<rect x="${x}" y="${10 + H - hi}" width="${bw}" height="${hi}" rx="3" fill="var(--in)"><title>${l} entrate ${eur(D.ti[i])}</title></rect>
-      <rect x="${x + bw + 3}" y="${10 + H - ho}" width="${bw}" height="${ho}" rx="3" fill="var(--out)"><title>${l} uscite ${eur(D.to[i])}</title></rect>
+    // each bar sits in a full-height hit area so even small or empty months are easy to hover
+    const bar = (bx, h, k, v, c) => `<g class="bar" data-tip="${cap(MON[i])}|${k}|${eur(v)}|${eur(D.ti[i] - D.to[i])}" data-c="${c}">
+        <rect class="hit" x="${bx - 1.5}" y="4" width="${bw + 3}" height="${H + 6}" fill="transparent"/>
+        <rect x="${bx}" y="${10 + H - h}" width="${bw}" height="${h}" rx="3" fill="var(${c})"/></g>`;
+    return `${bar(x, hi, 'Entrate', D.ti[i], '--in')}${bar(x + bw + 3, ho, 'Uscite', D.to[i], '--out')}
       <text x="${x + bw + 1}" y="${H + 26}" text-anchor="middle">${l}</text>`;
   }).join('');
   const grid = [0, .5, 1].map(p => `<line x1="34" x2="${W}" y1="${10 + H - p * H}" y2="${10 + H - p * H}" stroke="var(--bd)"/><text x="30" y="${14 + H - p * H}" text-anchor="end">${p ? eur0(mx * p).replace(/\s?€/, '') : '0'}</text>`).join('');
@@ -1026,8 +1036,8 @@ function vSum() {
     <div class="kpi"><span>Risparmio netto</span><b class="${sum(net) >= 0 ? 'pos' : 'neg'}">${eur(sum(net))}</b></div>
     ${U.sumScope === 'all' ? `<div class="kpi"><span>Saldo a fine anno</span><b>${eur(end[11])}</b></div>` : ''}
   </div>
-  <div class="card" style="margin-bottom:16px"><div style="display:flex;justify-content:space-between;align-items:center"><h3 style="margin:0">Andamento mensile</h3><div class="legend"><span><i style="background:var(--in)"></i>Entrate</span><span><i style="background:var(--out)"></i>Uscite</span></div></div>
-    <svg class="chart" viewBox="0 0 ${W} ${H + 36}" role="img" aria-label="Entrate e uscite per mese">${grid}${bars}</svg></div>
+  <div class="card chartcard" style="margin-bottom:16px"><div style="display:flex;justify-content:space-between;align-items:center"><h3 style="margin:0">Andamento mensile</h3><div class="legend"><span><i style="background:var(--in)"></i>Entrate</span><span><i style="background:var(--out)"></i>Uscite</span></div></div>
+    <svg class="chart" viewBox="0 0 ${W} ${H + 36}" role="img" aria-label="Entrate e uscite per mese">${grid}${bars}</svg><div class="ctip" hidden></div></div>
   <div class="tw"><table>
     <thead><tr><th>Categoria</th>${MON3.map(m => `<th>${m}</th>`).join('')}<th>Totale</th><th>Media</th></tr></thead>
     <tbody>
@@ -1382,6 +1392,25 @@ document.addEventListener('touchend', e => {
 });
 document.addEventListener('mouseup', e => {
   if ((e.button === 3 || e.button === 4) && U.view === 'cal' && !$('#dlg').open) { e.preventDefault(); slide(e.button === 4 ? 1 : -1); }
+});
+/* summary chart: glow + tooltip on hover (tap on touch) */
+document.addEventListener('pointerover', e => {
+  const b = e.target.closest?.('.chart .bar'), svg = e.target.closest?.('.chart');
+  if (!svg) return;
+  svg.querySelectorAll('.bar.hl').forEach(x => x !== b && x.classList.remove('hl'));
+  const tip = svg.parentElement.querySelector('.ctip'); if (!b || !tip) return;
+  b.classList.add('hl'); b.style.setProperty('--gc', `var(${b.dataset.c})`);
+  const [m, k, v, net] = b.dataset.tip.split('|');
+  tip.innerHTML = `<small>${m} · ${k}</small><b style="color:var(${b.dataset.c})">${v}</b><small>Netto del mese ${net}</small>`;
+  const r = b.querySelector('rect:not(.hit)').getBoundingClientRect(), c = svg.parentElement.getBoundingClientRect();
+  tip.hidden = false;
+  tip.style.left = Math.min(Math.max(r.left + r.width / 2 - c.left, tip.offsetWidth / 2 + 4), c.width - tip.offsetWidth / 2 - 4) + 'px';
+  tip.style.top = (Math.min(r.top, r.bottom - 2) - c.top) + 'px';
+});
+document.addEventListener('pointerout', e => {
+  const svg = e.target.closest?.('.chart'); if (!svg || svg.contains(e.relatedTarget)) return;
+  svg.querySelectorAll('.bar.hl').forEach(x => x.classList.remove('hl'));
+  const tip = svg.parentElement.querySelector('.ctip'); if (tip) tip.hidden = true;
 });
 document.addEventListener('dblclick', e => { const c = e.target.closest('.day'); if (c && !e.target.closest('.chip')) openEvent(null, null, { start: c.dataset.date, end: c.dataset.date }); });
 
