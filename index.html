@@ -499,6 +499,16 @@ const cats = txt => txt.split('\n').map(l => l.trim()).filter(Boolean).map(l => 
   const c = i < 0 ? [] : l.slice(i + 1).split(',').map(s => s.trim()).filter(Boolean);
   return { g, c: c.length ? c : [g] };
 });
+// adds groups/items from `add` that `cur` lacks, keeping the user's order and wording
+const mergeCats = (cur, add) => {
+  const list = cats(cur);
+  for (const { g, c } of cats(add)) {
+    const ex = list.find(x => x.g.toLowerCase() === g.toLowerCase());
+    if (!ex) list.push({ g, c: [...c] });
+    else for (const x of c) if (!ex.c.some(y => y.toLowerCase() === x.toLowerCase())) ex.c.push(x);
+  }
+  return list.map(({ g, c }) => `${g}: ${c.join(', ')}`).join('\n');
+};
 const tagColor = n => S.settings.tags.find(t => t.name === n)?.color || '#8b93a4';
 const evColor = ev => ev.color || (ev.tags?.length ? tagColor(ev.tags[0]) : '#8b93a4');
 const hasRimb = ev => ev.rimb ?? !!(num(ev.km) || num(ev.telepass) || num(ev.hotel) || num(ev.extra)); // older events: on if costs were filled
@@ -1294,9 +1304,16 @@ document.addEventListener('change', e => {
       }
       // partial file (e.g. from Notion): only adds what is missing, by id, so importing twice is harmless
       const add = k => { const have = new Set((S[k] ??= []).map(x => x.id)); const nu = (d[k] || []).filter(x => x?.id && !have.has(x.id)); S[k].push(...nu); return nu.length; };
+      // a file may replace an earlier import, e.g. Notion movements replacing the sheet's monthly totals
+      let nr = 0; if (typeof d.replacesTx === 'string' && d.replacesTx) S.tx = S.tx.filter(t => !(t.id?.startsWith(d.replacesTx) && ++nr));
       const ne = add('events'), nw = add('wish'), nt = add('tx');
       for (const tg of d.tags || []) if (tg?.name && !S.settings.tags.some(x => x.name.toLowerCase() === tg.name.toLowerCase())) S.settings.tags.push({ name: tg.name, color: tg.color || PALETTE[S.settings.tags.length % PALETTE.length] });
-      save(); render(); toast(`Aggiunti ${ne} impegni, ${nw} desideri${nt ? `, ${nt} movimenti` : ''}`);
+      for (const k of ['catsOut', 'catsIn']) if (typeof d[k] === 'string') S.settings[k] = mergeCats(S.settings[k], d[k]);
+      if (d.startBalance != null && num(d.startBalance) !== num(S.settings.startBalance) &&
+        (!num(S.settings.startBalance) || confirm(`Impostare il saldo iniziale ${d.startYear || ''} a ${eur(num(d.startBalance))}? (ora è ${eur(num(S.settings.startBalance))})`))) {
+        S.settings.startBalance = num(d.startBalance); if (d.startYear) S.settings.startYear = +d.startYear;
+      }
+      save(); render(); toast(`Aggiunti ${ne} impegni, ${nw} desideri${nt ? `, ${nt} movimenti` : ''}${nr ? ` (sostituiti ${nr} totali mensili)` : ''}`);
     }).catch(() => toast('File non valido')).finally(() => { t.value = ''; });
   }
 });
